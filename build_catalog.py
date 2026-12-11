@@ -247,12 +247,50 @@ def ingredient_for(row):
 
 def ukrainian_inn(inn):
     """МНН українською (формат drlz): «ібупрофен» → «Ібупрофен»."""
-    if ';' in inn or inn.isupper():
+    if ';' in inn:
+        return combined_inn(inn) or COMBINATION
+    if inn.isupper():
         return COMBINATION
     first = inn.split(',')[0].strip()
     if not first or 'комбінац' in first.lower():
         return COMBINATION
     return first[:1].upper() + first[1:]
+
+
+def combined_inn(inn):
+    """Перелік речовин комбінованого препарату з поля МНН.
+
+    У drlz кілька діючих речовин перелічені через «;»:
+    «амоксицилін; *клавуланова кислота» → «Амоксицилін, Клавуланова
+    кислота». Раніше такі препарати ставали «Комбінованим препаратом»,
+    хоч назви речовин є просто тут — через це застосунок не міг
+    перевірити їхню сумісність з іншими ліками.
+
+    Беремо саме поле МНН, а не «Склад (діючі)»: у складі назви йдуть у
+    формі солі й у родовому відмінку («Амоксициліну тригідрат»), часто
+    всередині суцільного тексту з дозуваннями — зіставляти такі назви
+    без помилок ненадійно. Повертає порожній рядок, якщо впізнати
+    речовини не вдалося.
+    """
+    parts, seen = [], set()
+    for raw in inn.split(';'):
+        # Прибираємо уточнення в дужках і виноску «*» реєстру.
+        part = re.sub(r'\(.*?\)', ' ', raw).strip().strip('*').strip()
+        # «трифлуридин, комбінації» → «трифлуридин»: хвіст про комбінацію
+        # відкидаємо, а саму речовину зберігаємо.
+        if 'комбінац' in part.lower():
+            part = part.split(',')[0].strip()
+            if 'комбінац' in part.lower():
+                continue
+        if not part:
+            continue
+        part = re.sub(r'\s+', ' ', part)
+        key = part.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        parts.append(part[:1].upper() + part[1:])
+    return ', '.join(parts)
 
 
 def snapshot_date(rows):
